@@ -1,0 +1,10 @@
+Model,Accuracy,Precision,Recall,F1,AUC
+KNN (All Features),0.6842,0.6167,0.6184,0.6123,0.8201
+Decision Tree (All Features),0.756,0.7196,0.7233,0.7213,0.8874
+Random Forest (All Features),0.7598,0.7314,0.7454,0.7351,0.9106
+KNN (PCA),0.6342,0.5742,0.579,0.5756,0.7827
+Decision Tree (PCA),0.6413,0.5762,0.5765,0.5755,0.79
+Random Forest (PCA),0.6489,0.6034,0.6112,0.6045,0.8256
+KNN (SelectKBest),0.6674,0.626,0.6278,0.6269,0.8286
+Decision Tree (SelectKBest),0.756,0.7196,0.7233,0.7213,0.8874
+Random Forest (SelectKBest),0.7598,0.7314,0.7454,0.7351,0.9106

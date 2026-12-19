@@ -1,0 +1,13 @@
+# Course submissions and drafts (contain student IDs), kept locally only
+coursework/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# OS / Office
+.DS_Store
+~$*

@@ -1,0 +1,9 @@
+Model,CV Accuracy,CV Macro F1,CANDIDATE Precision,CANDIDATE Recall
+KNN (No Balancing),0.6849,0.6136,0.3858,0.2944
+KNN (SMOTE),0.6265,0.6017,0.334,0.528
+Decision Tree (No Balancing),0.7526,0.7159,0.5291,0.5274
+Decision Tree (Class Weights),0.7304,0.7133,0.4838,0.6896
+Decision Tree (SMOTE),0.73,0.7113,0.4763,0.6762
+Random Forest (No Balancing),0.7829,0.7422,0.6087,0.514
+Random Forest (Class Weights),0.7803,0.755,0.5643,0.6475
+Random Forest (SMOTE),0.7716,0.75,0.5389,0.6849
