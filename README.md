@@ -220,7 +220,7 @@ by host star, so objects from the same system can appear in both sets. Stage 2 k
 
 ## Quick start
 
-**Just want the story?** Download [`docs/index.html`](docs/index.html) and open it in a browser. It explains the whole project
+**Just want the story?** Open the [project website](https://ahmed-s-13.github.io/Kepler-KOI-Exoplanet-Classification/). It explains the whole project
 in one animated page.
 
 **In the browser, nothing to install:** [open the notebook in Google Colab][colab].
