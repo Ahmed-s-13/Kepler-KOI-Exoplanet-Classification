@@ -1,0 +1,3 @@
+True Class,Cutoff,Objects,Coverage,Single Answer
+CONFIRMED,0.428,577,0.9532,0.9341
+FALSE POSITIVE,0.4031,747,0.9344,0.9572
