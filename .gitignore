@@ -1,6 +1,9 @@
 # Course submissions and drafts (contain student IDs), kept locally only
 coursework/
 
+# Unpublished drafts, kept locally only
+paper/
+
 # Python
 __pycache__/
 *.pyc
