@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exoplanet Classification on NASA's Kepler Objects</title>
+<meta name="description" content="How we taught a model to tell planets from false alarms, and to say when it cannot tell.">
+<style>
+:root{--night:#070B1A;--card:#131C38;--edge:#2A355C;--white:#fff;--body:#C9D1E8;--muted:#AEB8D4;--blue:#7FB2FF;--red:#FC3D21;--amber:#FFB454}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth;background:var(--night)}
+body{font:1.15rem/1.65 Arial,Helvetica,"Liberation Sans",sans-serif;color:var(--body);overflow-x:hidden}
+h1,h2,h3,strong{color:var(--white)}
+h1,h2,h3{line-height:1.12;text-wrap:balance}
+h1{font-size:clamp(2.5rem,5.6vw,5rem);letter-spacing:-.02em}
+h2{font-size:clamp(1.9rem,3.6vw,3rem);letter-spacing:-.015em;margin-bottom:1.1rem}
+h3{font-size:clamp(1.5rem,2.3vw,2rem);margin-bottom:.8rem}
+p{max-width:62ch;text-wrap:pretty}
+p+p{margin-top:1rem}
+a{color:var(--blue)}
+:focus-visible{outline:3px solid var(--amber);outline-offset:4px;border-radius:4px}
+#stars{position:fixed;inset:0;width:100%;height:100%;z-index:-1}
+
+.hero{position:relative;min-height:100vh;min-height:100svh;display:flex;align-items:center;overflow:hidden}
+.hero svg{position:absolute;inset:0;width:100%;height:100%}
+.title{position:relative;width:min(1200px,100%);margin:0 auto;padding:0 32px 12vh}
+.title>*{animation:rise 1s cubic-bezier(.16,1,.3,1) backwards}
+.title>:nth-child(2){animation-delay:.12s}.title>:nth-child(3){animation-delay:.24s}.title>:nth-child(4){animation-delay:.36s}
+.title h1{max-width:11ch}
+.title .lead{font-size:clamp(1.2rem,1.8vw,1.5rem);color:var(--blue);margin:1.4rem 0 2rem;max-width:30ch}
+.title .who{color:var(--muted);font-size:1rem}
+@keyframes rise{from{opacity:0;transform:translateY(28px)}}
+
+section{width:min(1200px,100%);margin:0 auto;padding:clamp(72px,11vw,140px) 32px 0}
+figure{margin-top:2.4rem}
+figure svg{display:block;width:100%;height:auto}
+figcaption{margin-top:.9rem;font-size:1rem;color:var(--muted);max-width:75ch}
+.model{display:grid;grid-template-columns:5fr 7fr;gap:clamp(28px,5vw,72px);align-items:center;margin-top:clamp(48px,7vw,88px)}
+.model figure{margin:0}
+.model .score{margin-top:1.2rem;color:var(--muted)}
+.step{margin-top:clamp(56px,8vw,96px)}
+.turn{padding-top:clamp(110px,16vw,210px)}
+.turn h2{font-size:clamp(2.3rem,5.2vw,4.4rem);max-width:17ch}
+#verdicts{display:block;width:100%}
+button{font:inherit;font-size:1rem;color:var(--white);background:var(--card);border:1px solid #5B6A9C;border-radius:10px;padding:.6rem 1.1rem;cursor:pointer}
+button:hover{background:var(--edge)}
+#pause{position:fixed;right:20px;bottom:20px;z-index:2}
+.limits{display:grid;grid-template-columns:repeat(2,1fr);gap:2.2rem clamp(28px,5vw,72px);margin-top:2rem;padding:0;list-style:none}
+.limits strong{display:block;font-size:1.2rem;margin-bottom:.3rem}
+footer{width:min(1200px,100%);margin:clamp(80px,12vw,150px) auto 0;padding:32px 32px 100px;border-top:1px solid var(--edge);color:var(--muted);font-size:1rem}
+.hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* diagrams wait until they are on screen, and stop when the visitor pauses the page */
+.waiting svg *,.paused svg *{animation-play-state:paused!important}
+
+@media(max-width:800px){
+  .hero{align-items:flex-end}
+  .hero svg{width:auto;height:54svh;left:50%;right:auto;bottom:auto;transform:translateX(-70.6%)}
+  .title{padding:0 22px 9svh}
+  section,footer{padding-left:22px;padding-right:22px}
+  .model{grid-template-columns:1fr}
+  .wide{overflow-x:auto;margin-left:-22px;margin-right:-22px;padding:0 22px}
+  .wide svg{width:820px}
+  .wide::before{content:"Swipe sideways to see all of it";position:sticky;left:0;display:block;width:max-content;margin-bottom:.6rem;font-size:.95rem;color:var(--muted)}
+  .wide figcaption{position:sticky;left:0;width:calc(100vw - 44px)}
+  .limits{grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}html{scroll-behavior:auto}#pause{display:none}}
+</style>
+</head>
+<body>
+<canvas id="stars" aria-hidden="true"></canvas>
+
+<header class="hero">
+  <!-- the planet and the dot share the same x, so the light drops exactly when the planet crosses -->
+  <svg viewBox="0 0 1600 900" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+    <defs>
+      <radialGradient id="h-star"><stop offset="0" stop-color="#FFF6E0"/><stop offset=".75" stop-color="#F3D9A8"/><stop offset="1" stop-color="#E09A4A"/></radialGradient>
+      <radialGradient id="h-glow"><stop offset=".45" stop-color="#F08A35" stop-opacity=".7"/><stop offset="1" stop-color="#F08A35" stop-opacity="0"/></radialGradient>
+      <radialGradient id="h-planet" cx=".5" cy=".12" r=".95"><stop offset="0" stop-color="#6E9BE8"/><stop offset=".4" stop-color="#1D3263"/><stop offset="1" stop-color="#070B1A"/></radialGradient>
+    </defs>
+    <circle cx="1130" cy="340" r="400" fill="url(#h-glow)"/>
+    <circle cx="1130" cy="340" r="225" fill="url(#h-star)"/>
+    <g id="h-body"><circle cx="1130" cy="410" r="42" fill="url(#h-planet)"/></g>
+    <path id="h-curve" fill="none" stroke="#7FB2FF" stroke-width="3" stroke-linejoin="round"/>
+    <circle id="h-dot" cx="1130" cy="0" r="10" fill="#FFB454"/>
+  </svg>
+  <div class="title">
+    <h1>Planet or false alarm?</h1>
+    <p class="lead">Exoplanet classification on NASA's Kepler objects, by a model that can say "I'm not sure".</p>
+    <p class="who">Ahmed Sherif, Faisal Lari and Omar Elwy<br>CMP 466 Machine Learning and Data Mining, American University of Sharjah</p>
+  </div>
+</header>
+
+<main>
+<section>
+  <h2>It starts with a dip in starlight</h2>
+  <p>NASA's Kepler telescope watched the brightness of stars for years. When something passes in front of a star, its light dips. Sometimes that something is a planet. Often it isn't.</p>
+  <figure class="wide loop" tabindex="0">{{svg:conformal_objects}}
+    <figcaption>The white dot follows the light as each object crosses. These are illustrations and not to scale.</figcaption></figure>
+</section>
+
+<section>
+  <h2>9,200 objects, three labels</h2>
+  <p>Each object comes with 13 measurements, such as its size, its orbit and how strong its signal is. NASA labels it a confirmed planet, a false positive, or a candidate that nobody has settled yet.</p>
+  <figure class="wide" tabindex="0">{{svg:classes}}</figure>
+</section>
+
+<section>
+  <h2>Three ways to sort them</h2>
+  <p>We trained three models. Here is how each one judges the same object, K00288.01, which is a real planet that none of them saw during training.</p>
+
+  <div class="model">
+    <div><h3>K-Nearest Neighbours</h3>
+      <p>Look at the known objects that are most similar, and go with the majority.</p>
+      <p class="score">Macro F1 score: <strong>{{f1:KNN}}</strong></p></div>
+    <figure class="loop">{{svg:model_knn}}<figcaption>Shown with 60 real objects and 2 of the 13 measurements. Our real model uses all 13 and looks at 9 neighbours.</figcaption></figure>
+  </div>
+  <div class="model">
+    <div><h3>Decision Tree</h3>
+      <p>Ask one question at a time. Each answer decides the next question, until only one label is left.</p>
+      <p class="score">Macro F1 score: <strong>{{f1:Decision Tree}}</strong></p></div>
+    <figure class="loop">{{svg:model_tree}}<figcaption>A small version with two questions learned from our data. The real tree asks up to ten.</figcaption></figure>
+  </div>
+  <div class="model">
+    <div><h3>Random Forest</h3>
+      <p>Grow 100 different trees and let them vote. One tree can be fooled, but it is harder to fool most of them.</p>
+      <p class="score">Macro F1 score: <strong>{{f1:Random Forest}}</strong>, the best of the three</p></div>
+    <figure class="loop">{{svg:model_forest}}<figcaption>The real votes of our forest on this planet.</figcaption></figure>
+  </div>
+</section>
+
+<section>
+  <h2>Candidates are the hard part</h2>
+  <p>The Random Forest does well on planets and false positives. Candidates drag it down, and for a good reason: a candidate is not a third type of object. It is a planet or a false positive, and we don't know which.</p>
+  <figure class="wide" tabindex="0">{{svg:best_model}}</figure>
+</section>
+
+<section class="turn">
+  <h2>So we let the model say "I'm not sure"</h2>
+  <p>In stage 2 the forest learns from confirmed planets and false positives only. Then a method called <strong>conformal prediction</strong> decides when its score is strong enough to act on.</p>
+  <figure class="wide" tabindex="0">{{svg:conformal_steps}}</figure>
+
+  <div class="step">
+    <h3>Finding the cutoff</h3>
+    <p>We show the model planets it has never seen, where we know the answer, and look at the scores it gives them. Then we slide a cutoff up until only 5% of them fall below it. False positives get their own cutoff in the same way.</p>
+    <figure class="wide loop" tabindex="0">{{svg:conformal_cutoff}}
+      <figcaption>The 40 planets shown stand in for the 542 we used.</figcaption></figure>
+  </div>
+
+  <div class="step">
+    <h3>The model guesses, conformal prediction checks</h3>
+    <p>Three real candidates. Watch the middle one: at 51% the model would still call it a planet.</p>
+    <figure class="wide loop" tabindex="0">{{svg:conformal_demo}}</figure>
+  </div>
+
+  <div class="step">
+    <h3>What the 95% means</h3>
+    <p>On known objects it had never seen, the method kept the true answer for about 95 in every 100. It doesn't make any single verdict 95% certain.</p>
+    <figure class="wide" tabindex="0">{{svg:conformal_promise}}</figure>
+  </div>
+</section>
+
+<section class="turn">
+  <h2>1,873 candidates, judged</h2>
+  <p>Each dot is one real candidate. They start out unsettled, and then each one goes to its verdict.</p>
+  <figure><canvas id="verdicts" role="img" aria-label="All 1,873 candidates sorted by verdict"></canvas>
+    <p class="hidden" id="verdict-text"></p>
+    <figcaption><button id="replay" type="button">Play again</button></figcaption></figure>
+</section>
+
+<section>
+  <h2>What to keep in mind</h2>
+  <ul class="limits">
+    <li><strong>These are predictions, not discoveries</strong>There are no true answers for the candidates yet, so we can't check them.</li>
+    <li><strong>Candidates are fainter than the rest</strong>The 95% was measured on known objects. For candidates we expect about 91% to 93%.</li>
+    <li><strong>The counts can move</strong>Another random split gives different numbers. Over 50 splits, 338 to 493 candidates were called planets.</li>
+    <li><strong>The faintest are left alone</strong>We have too few faint confirmed planets to learn from, so 716 candidates get no verdict.</li>
+  </ul>
+</section>
+</main>
+
+<footer>
+  <p>Code, data and results are on <a href="https://github.com/Ahmed-s-13/Kepler-KOI-Exoplanet-Classification">GitHub</a>. This research has made use of the NASA Exoplanet Archive, which is operated by the California Institute of Technology, under contract with the National Aeronautics and Space Administration under the Exoplanet Exploration Program.</p>
+</footer>
+
+<button id="pause" type="button" aria-label="Pause animations">Pause</button>
+
+<script>
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const $ = id => document.getElementById(id);
+
+// the same "random" numbers on every visit
+let seed = 7;
+const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+
+// --- background stars ---
+const sky = Array.from({length: 260}, () => [random(), random(), .4 + random() * 1.1, .15 + random() * .5]);
+function drawStars() {
+  const c = $("stars"), d = devicePixelRatio || 1, w = c.width = innerWidth * d, h = c.height = innerHeight * d, g = c.getContext("2d");
+  g.fillStyle = "#fff";
+  for (const [x, y, r, a] of sky) { g.globalAlpha = a; g.beginPath(); g.arc(x * w, y * h, r * d, 0, 7); g.fill(); }
+}
+
+// --- title: the dip in the curve is worked out from the sizes of the star and the planet ---
+{
+  const cx = 1130, R = 225, r = 42, offset = 70, base = 742, depth = 62, from = -60, to = 1660;
+  const outer = Math.sqrt((R + r) ** 2 - offset ** 2), inner = Math.sqrt((R - r) ** 2 - offset ** 2);
+  const light = x => base + depth * Math.min(1, Math.max(0, (outer - Math.abs(x - cx)) / (outer - inner)));
+  let line = "";
+  for (let x = -20; x <= 1620; x += 4) line += `${line ? "L" : "M"}${x} ${(light(x) + (random() - .5) * 7).toFixed(1)}`;
+  $("h-curve").setAttribute("d", line);
+  $("h-dot").setAttribute("cy", light(cx));
+  if (!still) {
+    const time = {duration: 15000, iterations: Infinity, delay: -7200};
+    const stops = [from, cx - outer, cx - inner, cx + inner, cx + outer, to], at = x => (x - from) / (to - from);
+    $("h-dot").animate(stops.map(x => ({offset: at(x), transform: `translate(${x - cx}px,${light(x) - light(cx)}px)`})), time);
+    $("h-body").animate([[from, 0], [740, 0], [840, 1], [1440, 1], [1560, 0], [to, 0]]
+      .map(([x, opacity]) => ({offset: at(x), opacity, transform: `translateX(${x - cx}px)`})), time);
+  }
+}
+
+// --- finale: every candidate flies from one cloud to its verdict ---
+const COUNTS = {{counts}}, NAMES = ["Planet", "Could be either", "False positive", "Too faint to judge"];
+const COLOURS = [[127, 178, 255], [255, 180, 84], [252, 61, 33], [116, 130, 174]], UNSETTLED = [255, 180, 84];
+$("verdict-text").textContent = COUNTS.map((n, i) => `${NAMES[i]}: ${n}`).join(", ");
+const GAP = 4.7, disc = (i, x, y) => [x + GAP * Math.sqrt(i + .5) * Math.cos(i * 2.39996), y + GAP * Math.sqrt(i + .5) * Math.sin(i * 2.39996)];
+const LAYOUTS = {
+  wide: {w: 1200, h: 480, start: [600, 225], at: [[160, 200], [385, 200], [640, 200], [1000, 200]], label: 180, size: 36},
+  tall: {w: 600, h: 860, start: [300, 400], at: [[155, 190], [455, 190], [157, 590], [470, 590]], label: 180, size: 40},
+};
+const total = COUNTS.reduce((a, b) => a + b), order = Array.from({length: total}, (_, i) => i);
+for (let i = total - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+const delays = order.map(() => random());
+const LENGTH = 4200;
+let layout, dots, elapsed = still ? LENGTH : 0, last = 0, seen = false, frame = 0;
+
+function arrange() {
+  const c = $("verdicts"), width = c.clientWidth, d = Math.min(2, devicePixelRatio || 1);
+  layout = LAYOUTS[width < 700 ? "tall" : "wide"];
+  c.style.height = width * layout.h / layout.w + "px";
+  c.width = width * d; c.height = c.width * layout.h / layout.w;
+  dots = []; let k = 0;
+  COUNTS.forEach((n, group) => {
+    const [x, y] = layout.at[group], big = Math.round(n * .7);
+    for (let i = 0; i < n; i++, k++) {
+      // false positives end up as a pair of stars
+      const end = group !== 2 ? disc(i, x, y) : i < big ? disc(i, x - 62, y - 12)
+        : disc(i - big, x - 56 + GAP * (Math.sqrt(big) + Math.sqrt(n - big)), y + 24);
+      dots.push({group, start: disc(order[k], ...layout.start), end, delay: delays[k]});
+    }
+  });
+  drawVerdicts();
+}
+
+function drawVerdicts() {
+  const c = $("verdicts"), g = c.getContext("2d"), scale = c.width / layout.w, time = elapsed / LENGTH, arrived = [0, 0, 0, 0];
+  g.setTransform(scale, 0, 0, scale, 0, 0);
+  g.clearRect(0, 0, layout.w, layout.h);
+  for (const {group, start, end, delay} of dots) {
+    const t = Math.min(1, Math.max(0, (time - .16 - delay * .42) / .42)), e = t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+    if (t === 1) arrived[group]++;
+    const rgb = COLOURS[group].map((v, i) => Math.round(UNSETTLED[i] + (v - UNSETTLED[i]) * e));
+    g.fillStyle = `rgb(${rgb})`;
+    g.beginPath();
+    g.arc(start[0] + (end[0] - start[0]) * e, start[1] + (end[1] - start[1]) * e - Math.sin(e * Math.PI) * 60 * (delay - .5), 3.2, 0, 7);
+    g.fill();
+  }
+  const fade = Math.min(1, Math.max(0, (time - .86) / .14));
+  g.globalAlpha = fade; g.strokeStyle = "#CFE1FF"; g.lineWidth = 3;
+  g.beginPath(); g.ellipse(...layout.at[0], 140, 30, -18 * Math.PI / 180, 0, 7); g.stroke();
+  g.textAlign = "center";
+  COUNTS.forEach((n, i) => {
+    const [x, y] = layout.at[i];
+    g.globalAlpha = Math.min(1, arrived[i] / n * 4);
+    g.fillStyle = "#fff"; g.font = `bold ${layout.size}px Arial, sans-serif`; g.fillText(arrived[i], x, y + layout.label);
+    g.fillStyle = "#AEB8D4"; g.font = `${layout.size * .6}px Arial, sans-serif`; g.fillText(NAMES[i], x, y + layout.label + layout.size * .85);
+  });
+  g.globalAlpha = 1;
+}
+
+function play(now) {
+  elapsed = Math.min(LENGTH, elapsed + Math.min(50, now - last)); last = now;
+  drawVerdicts();
+  frame = elapsed < LENGTH && !document.body.classList.contains("paused") ? requestAnimationFrame(play) : 0;
+}
+function start() { if (!frame && elapsed < LENGTH) { last = performance.now(); frame = requestAnimationFrame(play); } }
+
+$("replay").onclick = () => { elapsed = still ? LENGTH : 0; drawVerdicts(); start(); };
+if (still) $("replay").hidden = true;
+new IntersectionObserver(([e]) => { if (e.isIntersecting && !seen) { seen = true; start(); } }, {threshold: .45}).observe($("verdicts"));
+
+// --- play a diagram only while it is on screen ---
+const watcher = new IntersectionObserver(entries => entries.forEach(e => e.target.classList.toggle("waiting", !e.isIntersecting)), {threshold: .35});
+document.querySelectorAll("figure.loop").forEach(f => { f.classList.add("waiting"); watcher.observe(f); });
+
+$("pause").onclick = () => {
+  const paused = document.body.classList.toggle("paused");
+  $("pause").textContent = paused ? "Play" : "Pause";
+  $("pause").setAttribute("aria-label", paused ? "Play animations" : "Pause animations");
+  for (const id of ["h-dot", "h-body"]) $(id).getAnimations().forEach(a => paused ? a.pause() : a.play());
+  if (!paused && seen) start();
+};
+
+addEventListener("resize", () => { drawStars(); arrange(); });
+drawStars(); arrange();
+</script>
+</body>
+</html>
